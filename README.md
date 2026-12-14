@@ -26,7 +26,7 @@ Ten models were compared on identical splits. See [docs/MODEL_REPORT.md](docs/MO
 | Model | Test PR-AUC | Precision | Recall | Caught | False alarms | Net € saved |
 |---|---|---|---|---|---|---|
 | Baseline: predict all legit | 0.001 | 0% | 0% | 0/75 | 0 | €0 |
-| Baseline: rule (amount > 99th pct) | 0.001 | 0% | 1% | 1/75 | 276 | €120 |
+| Baseline: large-amount rule (flags > ~€1,335) | 0.001 | 0% | 1% | 1/75 | 276 | €120 |
 | Logistic Regression | 0.700 | 64% | 72% | 54/75 | 30 | €4,310 |
 | Logistic Regression (class-weighted) | 0.744 | 91% | 68% | 51/75 | 5 | €4,148 |
 | Isolation Forest (unsupervised) | 0.033 | 5% | 39% | 29/75 | 561 | €695 |
@@ -57,7 +57,7 @@ Ten models were compared on identical splits. See [docs/MODEL_REPORT.md](docs/MO
                                                                         └────────────────────────────────────────────────┘
 ```
 
-**Key engineering decision:** LightGBM, scikit-learn and SciPy together exceed the size limit of a serverless function and add seconds to cold starts. The trained trees are exported to a compact JSON (300 KB) and evaluated by a ~100-line vectorised NumPy engine (`api/fraudshield/runtime.py`). `tests/test_api.py::test_parity_with_lightgbm` checks it reproduces LightGBM's probabilities to within 1e-6 on 300 test transactions. The deployed function only needs `fastapi` and `numpy`.
+**Key engineering decision:** LightGBM, scikit-learn and SciPy add about 150 MB to a serverless function and slow its cold starts. So we export the trained trees to a 300 KB JSON file and score them with about 120 lines of NumPy (`api/fraudshield/runtime.py`). `tests/test_api.py::test_parity_with_lightgbm` checks it reproduces LightGBM's probabilities to within 1e-6 on 300 test transactions. The deployed function only needs `fastapi` and `numpy`.
 
 ## Repository layout
 
@@ -158,7 +158,9 @@ Dataset: *Credit Card Fraud Detection*, Machine Learning Group, Université Libr
 
 | Name | Role |
 |---|---|
-| _Add team members_ | |
+| Esther | |
+| Jessica | |
+| Peter | |
 
 ## Screenshots
 

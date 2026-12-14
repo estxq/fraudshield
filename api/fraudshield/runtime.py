@@ -1,8 +1,8 @@
 """
 Numpy-only inference runtime for the exported LightGBM model.
 
-Why: scikit-learn + LightGBM + scipy exceed the size limit of a serverless
-function and add seconds to cold starts. The trained trees are flattened to
+Why: scikit-learn + LightGBM + scipy add about 150 MB to a serverless
+function and slow its cold starts. The trained trees are flattened to
 arrays (see ml/train.py::export_lightgbm) and evaluated here with vectorised
 numpy. tests/test_parity.py checks this reproduces LightGBM's own output.
 """

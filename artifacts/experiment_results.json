@@ -43,9 +43,9 @@
    "infer_ms_per_txn": 1e-05
   },
   {
-   "model": "Baseline: rule (amount > 99th pct)",
+   "model": "Baseline: large-amount rule",
    "kind": "baseline",
-   "note": "Typical legacy rule: flag large transactions (> EUR 1007).",
+   "note": "Flags large transactions; cut-off tuned on validation (about EUR 1,335).",
    "val_pr_auc": 0.0019951198662244425,
    "test": {
     "pr_auc": 0.0014479842074899473,

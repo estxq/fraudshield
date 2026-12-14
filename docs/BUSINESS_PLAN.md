@@ -8,11 +8,11 @@
 
 ## 2. Value proposition
 
-> "Bank-grade fraud scoring in one API call: a decision, a probability and the reasons, in milliseconds, priced per transaction."
+> One API call gives a fraud probability, a decision and the reasons behind it, priced per transaction.
 
 | Customer pain | FraudShield answer | Evidence from this project |
 |---|---|---|
-| Rules miss most fraud | ML model ranks risk using hundreds of patterns | 72% of fraud caught vs ~1% for an amount rule |
+| Rules miss most fraud | ML model learns fraud patterns from labelled data | 72% of fraud caught vs ~1% for an amount rule |
 | Too many false alarms annoy customers | Cost-tuned threshold; REVIEW tier for step-up OTP instead of a hard decline | 90% of alerts are real fraud; 6 false alarms in 56,887 legit transactions |
 | "Black box" worries compliance teams | Per-decision top risk factors, model card, versioned API | `top_factors` in every response, `/api/model` |
 | No ML team or infrastructure | Hosted API, no setup, batch CSV for back-office | Live on Vercel; Swagger docs |
@@ -59,12 +59,12 @@ The pure-NumPy runtime makes serving cost almost negligible, so gross margin is 
 
 ## 7. Competition and differentiation
 
-| | Large vendors (FICO Falcon, Featurespace, SAS) | Payment-platform tools (e.g. Stripe Radar) | **FraudShield** |
+| | Large enterprise vendors (e.g. FICO, Featurespace, SAS) | Tools built into one payment platform (e.g. Stripe Radar) | **FraudShield** |
 |---|---|---|---|
-| Price | Six-to-seven-figure licences | Bundled, only for that platform's merchants | Pay per transaction, free tier |
-| Integration time | Months | Instant, but locked in | Days: one REST call |
-| Explainability | Varies | Limited | Reasons in every response |
-| Regional focus | Global | Global | SEA payment methods and regulation |
+| Who it suits | Large banks and processors | Merchants already on that platform | Smaller players on any platform |
+| Pricing | Enterprise contracts | Bundled with the platform | Pay per transaction, free tier |
+| Integration | Typically a longer project | Built in | One REST call |
+| Regional focus | Global | Global | Southeast Asia |
 
 Our edge: **affordable, explainable, quick to integrate**, aimed at players too small for enterprise vendors and not locked into one payment platform.
 

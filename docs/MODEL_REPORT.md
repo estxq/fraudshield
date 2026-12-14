@@ -42,7 +42,7 @@ All models were trained on the same split with seed 42 (`python ml/train.py` rep
 | # | Model | Val PR-AUC | Test PR-AUC | ROC-AUC | Precision | Recall | F1 | Caught | False alarms | Net € saved | Train time |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 0a | Baseline: predict all legit | 0.001 | 0.001 | 0.500 | 0% | 0% | 0.00 | 0/75 | 0 | €0 | – |
-| 0b | Baseline: rule (amount > 99th pct ≈ €1,000) | 0.002 | 0.001 | 0.382 | 0% | 1% | 0.01 | 1/75 | 276 | €120 | – |
+| 0b | Baseline: large-amount rule (cut-off tuned on validation: flags > ~€1,335) | 0.002 | 0.001 | 0.382 | 0% | 1% | 0.01 | 1/75 | 276 | €120 | – |
 | 1 | Logistic Regression | 0.652 | 0.700 | 0.974 | 64% | 72% | 0.68 | 54/75 | 30 | €4,310 | 0.1 s |
 | 2 | Logistic Regression (class-weighted) | 0.774 | 0.744 | 0.982 | 91% | 68% | 0.78 | 51/75 | 5 | €4,148 | 0.1 s |
 | 3 | Isolation Forest (unsupervised) | 0.021 | 0.033 | 0.947 | 5% | 39% | 0.09 | 29/75 | 561 | €695 | 0.4 s |
@@ -56,7 +56,7 @@ Test PR-AUC 95% bootstrap confidence interval for the deployed model: **0.69 –
 
 ### Why LightGBM was deployed
 
-1. **It is in the top group.** XGBoost, LightGBM, the MLP and Random Forest all sit inside each other's confidence intervals: with only 75 test frauds, a 0.02 PR-AUC gap is about one transaction. We did not pick the winner off the test set; selection used validation PR-AUC.
+1. **It is in the top group.** XGBoost (0.804), the MLP (0.814) and Random Forest (0.791) all fall inside the deployed model's 95% bootstrap interval (0.69–0.86): with only 75 test frauds, a 0.02 PR-AUC gap is about one transaction. We did not pick the winner off the test set; selection used validation PR-AUC.
 2. **Best operating point for the business:** 90% precision and among the highest net € saved, with only 6 false alarms in 56,887 legit transactions.
 3. **Deployable at serverless scale:** its trees export to a 300 KB JSON that a pure-NumPy engine evaluates exactly (verified by a parity test). The MLP would need a deep-learning runtime and is harder to explain.
 4. **Explainable per decision:** tree-path attributions give each prediction its own top risk factors, which an analyst or regulator can read.
@@ -70,7 +70,7 @@ V17 34% · V14 21% · V12 12% · V10 7% · V4 4% · V11 2% · everything else < 
 1. **Accuracy and ROC-AUC lie on imbalanced data.** "Predict all legit" is 99.87% accurate on the test set. The Isolation Forest has 0.95 ROC-AUC but 5% precision. PR-AUC and cost tell the real story.
 2. **A simple supervised model beats a clever unsupervised one when labels exist.** Logistic regression (0.70 PR-AUC) crushed the Isolation Forest (0.03). Anomaly detection is still useful for cold-start or label-free settings.
 3. **Class weighting moves the operating point, not the ranking.** Weighted LightGBM caught 6 more frauds but raised 28 more false alarms; its PR-AUC was about the same. Tuning the threshold does the same job more transparently.
-4. **The threshold is a business decision.** The default 0.5 happened to be cost-optimal for LightGBM, but for the class-weighted logistic regression it would have produced hundreds of alerts. Writing the cost function down forced us to think like a bank.
+4. **The threshold is a business decision.** The default 0.5 happened to be cost-optimal for LightGBM, but for the class-weighted logistic regression it would have flagged 1,522 test transactions (vs 56 at its tuned threshold). Writing the cost function down forced us to think like a bank.
 5. **Split by time, not at random.** A random split leaks future fraud patterns into training. Our test PR-AUC is honest, but lower than the 0.85+ often quoted from shuffled splits of this dataset.
 6. **Small test sets need confidence intervals.** 75 frauds means each one moves recall by 1.3 points. We report bootstrap CIs and avoid over-claiming differences between the top models.
 7. **Production constraints change model choice.** The best offline model is not automatically the best deployed model; size, cold start, latency and explainability matter.
@@ -79,7 +79,7 @@ V17 34% · V14 21% · V12 12% · V10 7% · V4 4% · V11 2% · everything else < 
 
 | Issue | What happened | How we solved it |
 |---|---|---|
-| Serverless size limit | LightGBM + scikit-learn + SciPy exceed the Vercel Python bundle limit and add multi-second cold starts | Exported trees to JSON and wrote a vectorised NumPy evaluator; parity test guarantees identical output |
+| Serverless bundle size | LightGBM + scikit-learn + SciPy add about 150 MB to the function (vs about 43 MB for FastAPI, Pydantic and NumPy) and slow cold starts | Exported trees to JSON and wrote a vectorised NumPy evaluator; parity test guarantees identical output |
 | Native dependency on macOS | LightGBM failed to import: `Library not loaded: libomp.dylib` | `brew install libomp`, documented in Troubleshooting |
 | SSL error downloading data | Python's bundled OpenSSL had no CA certificates (`CERTIFICATE_VERIFY_FAILED`) | Installed `certifi` and pointed `SSL_CERT_FILE` at it |
 | Dataset has no `Time` column on OpenML | Couldn't build time-of-day features | Used row order (which is chronological) for the split; noted as a limitation |
@@ -89,9 +89,9 @@ V17 34% · V14 21% · V12 12% · V10 7% · V4 4% · V11 2% · everything else < 
 
 ## 7. Interesting findings
 
-- **Frauds are small.** The median test-set fraud is €4.69, versus €17.02 for legitimate transactions. Fraudsters test stolen cards with small purchases, which is why "flag big transactions" catches almost nothing.
-- **A handful of features carry most of the signal.** V17, V14, V12 and V10 provide about 75% of the gain.
-- **Out-of-range inputs are a fraud signal.** 51% of test frauds trigger the API's "unusual values" warning versus 4.6% of legitimate transactions, so the warning doubles as a cheap secondary check.
+- **Frauds are small.** The median test-set fraud is €4.69, versus €18.00 for legitimate transactions. Fraudsters seem to test stolen cards with small purchases, which is why "flag big transactions" catches almost nothing.
+- **A handful of features carry most of the signal.** V17, V14, V12 and V10 provide about 74% of the gain.
+- **Out-of-range inputs are a fraud signal.** 51% of test frauds trigger the API's "unusual values" warning versus 4.8% of legitimate transactions, so the warning doubles as a cheap secondary check.
 - **Drift shows up immediately.** Replaying the fraud-enriched demo stream (~20× normal fraud rate) pushes PSI up within a few hundred transactions, which shows the monitor would catch a fraud wave or a data pipeline bug.
 
 ## 8. Limitations and next steps

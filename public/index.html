@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FraudShield · Real-time Card Fraud Detection</title>
+<title>FraudShield · Card fraud scoring</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z' fill='%230f766e'/></svg>">
 <link rel="stylesheet" href="/styles.css">
 </head>
@@ -28,10 +28,10 @@
 
 <section class="hero wrap">
   <div>
-    <h1>Catch card fraud in milliseconds, with reasons.</h1>
+    <h1>Credit card fraud scoring</h1>
     <p>A LightGBM model trained on <b>284,807 real card transactions</b> scores each payment, decides
       <span class="pill approve">APPROVE</span> <span class="pill review">REVIEW</span> <span class="pill block">BLOCK</span>
-      and explains which signals drove the decision. Every number on this page comes from the live API.</p>
+      and explains which signals drove the decision. Scores on this page come from the live API.</p>
   </div>
   <div class="kpis" id="kpis">
     <div><b data-k="pr_auc">–</b><span>PR-AUC (test)</span></div>
@@ -163,7 +163,7 @@
 </main>
 
 <footer class="wrap foot">
-  FraudShield · Fintech Society ML/AI Capstone 2026 · Data: ULB Machine Learning Group credit card fraud dataset (Sept 2013, European cardholders) · <a href="/api/docs">API docs</a> · <a href="/api/monitoring">/api/monitoring</a>
+  FraudShield · Esther, Jessica and Peter · Fintech Society ML/AI Capstone 2026 · Data: ULB Machine Learning Group credit card fraud dataset (Sept 2013, European cardholders) · <a href="/api/docs">API docs</a> · <a href="/api/monitoring">/api/monitoring</a>
 </footer>
 <script src="/app.js"></script>
 </body>

@@ -23,7 +23,7 @@ Card fraud costs issuers, merchants and cardholders billions of dollars a year. 
 | Stage | Plan |
 |---|---|
 | Split | Chronological 60/20/20 train/validation/test to avoid look-ahead leakage |
-| Baselines | Predict-all-legit; rule "flag amount above 99th percentile" |
+| Baselines | Predict-all-legit; rule that flags large amounts |
 | Models | Logistic regression (± class weights), Isolation Forest (unsupervised), MLP, Random Forest, XGBoost, LightGBM (± class weights) |
 | Imbalance | Class weighting vs. threshold tuning |
 | Threshold | Minimise business cost: missed fraud € + review cost per alert |

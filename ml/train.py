@@ -135,9 +135,9 @@ def run_models(S, quick=False):
         note="Majority-class prior. PR-AUC equals the fraud rate.")
 
     amt_cut = float(np.quantile(Xtr["Amount"], 0.99))
-    models["Baseline: rule (amount > 99th pct)"] = dict(kind="baseline",
+    models["Baseline: large-amount rule"] = dict(kind="baseline",
         fn=lambda X: (X["Amount"].to_numpy() / (X["Amount"].to_numpy() + amt_cut)),
-        note=f"Typical legacy rule: flag large transactions (> EUR {amt_cut:.0f}).")
+        note="Flags large transactions; cut-off tuned on validation.")
 
     # 1. Logistic regression -------------------------------------------------
     t = time.time()
