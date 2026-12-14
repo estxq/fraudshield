@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FraudShield · Real-time Card Fraud Detection</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z' fill='%230f766e'/></svg>">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z" fill="#14b8a6"/><path d="m11 16 3.5 3.5L21 13" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div><b>FraudShield</b><span>Real-time card fraud detection</span></div>
+    </div>
+    <nav id="tabs" role="tablist">
+      <button data-tab="score" class="on">Score</button>
+      <button data-tab="stream">Live stream</button>
+      <button data-tab="batch">Batch</button>
+      <button data-tab="lab">Model lab</button>
+      <button data-tab="monitor">Monitoring</button>
+      <a href="/api/docs" target="_blank" rel="noopener">API docs ↗</a>
+    </nav>
+    <div id="health" class="health"><i></i><span>checking…</span></div>
+  </div>
+</header>
+
+<section class="hero wrap">
+  <div>
+    <h1>Catch card fraud in milliseconds, with reasons.</h1>
+    <p>A LightGBM model trained on <b>284,807 real card transactions</b> scores each payment, decides
+      <span class="pill approve">APPROVE</span> <span class="pill review">REVIEW</span> <span class="pill block">BLOCK</span>
+      and explains which signals drove the decision. Every number on this page comes from the live API.</p>
+  </div>
+  <div class="kpis" id="kpis">
+    <div><b data-k="pr_auc">–</b><span>PR-AUC (test)</span></div>
+    <div><b data-k="precision">–</b><span>Precision</span></div>
+    <div><b data-k="recall">–</b><span>Recall</span></div>
+    <div><b data-k="saved">–</b><span>Fraud losses prevented</span></div>
+  </div>
+</section>
+
+<main class="wrap">
+<!-- ======================= SCORE ======================= -->
+<section id="score" class="tab on">
+  <div class="grid2">
+    <div class="card">
+      <h2>1 · Pick a real transaction</h2>
+      <p class="muted">These are genuine card transactions from the held-out test period: the model never saw them during training. Features V1–V28 are PCA components the card issuer released instead of raw card data.</p>
+      <div class="row">
+        <button class="btn" id="pickLegit">Random legit</button>
+        <button class="btn danger-o" id="pickFraud">Random fraud</button>
+        <button class="btn ghost" id="pickAny">Surprise me</button>
+      </div>
+      <div id="txnHead" class="txnhead muted">No transaction loaded.</div>
+      <label class="lbl">Amount (EUR)
+        <input id="amount" type="number" step="0.01" min="0" value="0">
+      </label>
+      <details>
+        <summary>Edit model features (V1–V28)</summary>
+        <div id="vgrid" class="vgrid"></div>
+      </details>
+      <button class="btn primary big" id="scoreBtn" disabled>Score transaction →</button>
+    </div>
+
+    <div class="card" id="resultCard">
+      <h2>2 · Decision</h2>
+      <div id="resultEmpty" class="empty">Pick a transaction and score it to see the decision.</div>
+      <div id="result" hidden>
+        <div class="gauge-row">
+          <svg id="gauge" viewBox="0 0 200 120" width="220"></svg>
+          <div>
+            <div id="decision" class="decision"></div>
+            <div class="muted small" id="resMeta"></div>
+            <div id="truth" class="truth"></div>
+          </div>
+        </div>
+        <h3>Why? Top signals behind this score</h3>
+        <div id="factors"></div>
+        <div id="warns"></div>
+        <details><summary>Raw API response</summary><pre id="raw"></pre></details>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= STREAM ======================= -->
+<section id="stream" class="tab">
+  <div class="card">
+    <div class="between">
+      <div>
+        <h2>Live stream: replaying real transactions through the API</h2>
+        <p class="muted">2,575 genuine held-out transactions (all 75 test-period frauds + 2,500 random legit, in time order) are sent to <code>/api/predict/batch</code> in chunks, exactly as a payment processor would call it. Fraud is over-represented here (2.9% vs 0.13% in reality) so the demo has something to catch.</p>
+      </div>
+      <div class="row">
+        <select id="speed"><option value="25">Slow</option><option value="60" selected>Normal</option><option value="200">Fast</option></select>
+        <button class="btn primary" id="streamBtn">▶ Start</button>
+        <button class="btn ghost" id="resetBtn">Reset</button>
+      </div>
+    </div>
+    <div class="progress"><i id="prog"></i></div>
+    <div class="stats">
+      <div><b id="sScored">0</b><span>scored</span></div>
+      <div><b id="sFlag">0</b><span>flagged</span></div>
+      <div class="good"><b id="sCaught">0</b><span>fraud caught</span></div>
+      <div class="bad"><b id="sMissed">0</b><span>fraud missed</span></div>
+      <div class="warn"><b id="sFalse">0</b><span>false alarms</span></div>
+      <div><b id="sPrec">–</b><span>precision</span></div>
+      <div><b id="sRec">–</b><span>recall</span></div>
+      <div class="good"><b id="sSaved">€0</b><span>fraud € stopped</span></div>
+      <div><b id="sLat">–</b><span>API latency / batch</span></div>
+    </div>
+    <div class="table-wrap tall">
+      <table><thead><tr><th>Txn</th><th class="r">Amount</th><th>Fraud probability</th><th>Decision</th><th>Actual</th><th>Outcome</th></tr></thead><tbody id="feed"></tbody></table>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= BATCH ======================= -->
+<section id="batch" class="tab">
+  <div class="card">
+    <h2>Batch scoring from CSV</h2>
+    <p class="muted">Upload a CSV with columns <code>V1…V28, Amount</code> (optional <code>txn_id</code>), up to 1,000 rows. <a href="/data/sample_batch.csv" download>Download a sample CSV</a> of 200 real transactions.</p>
+    <div class="row">
+      <label class="btn primary file">Choose CSV<input type="file" id="csv" accept=".csv,text/csv"></label>
+      <button class="btn ghost" id="useSample">Use sample file</button>
+      <button class="btn ghost" id="dlBtn" disabled>Download results</button>
+    </div>
+    <div id="batchMsg" class="muted"></div>
+    <div class="stats" id="batchStats" hidden></div>
+    <div class="table-wrap tall"><table><thead><tr><th>Txn</th><th class="r">Amount</th><th>Fraud probability</th><th>Decision</th><th>Main signal</th></tr></thead><tbody id="batchTbl"></tbody></table></div>
+  </div>
+</section>
+
+<!-- ======================= LAB ======================= -->
+<section id="lab" class="tab">
+  <div class="card">
+    <h2>Model lab: every model we tried, same data, same test</h2>
+    <p class="muted" id="labIntro"></p>
+    <div class="table-wrap"><table id="expTbl"></table></div>
+    <p class="muted small">PR-AUC is our headline metric: with 0.13% fraud, ROC-AUC and accuracy look excellent even for weak models. Decision thresholds were tuned on the validation period to minimise <i>missed fraud € + €5 review cost per alert</i>, then evaluated once on the untouched test period.</p>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>Precision–recall curves (test set)</h3><svg id="prChart" viewBox="0 0 460 340"></svg><div id="prLegend" class="legend"></div></div>
+    <div class="card"><h3>What the production model relies on</h3><div id="impChart"></div><p class="muted small">Share of total split gain. V17, V14, V12 and V10 carry most of the signal, consistent with published analyses of this dataset.</p></div>
+  </div>
+</section>
+
+<!-- ======================= MONITOR ======================= -->
+<section id="monitor" class="tab">
+  <div class="card">
+    <div class="between"><h2>Production monitoring</h2><div class="row"><span class="muted small" id="monTime"></span><button class="btn ghost" id="monRefresh">Refresh</button></div></div>
+    <div class="stats" id="monStats"></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>Score distribution: live vs training reference</h3><svg id="histChart" viewBox="0 0 460 260"></svg>
+      <p class="muted small" id="psiNote"></p></div>
+    <div class="card"><h3>Recent predictions</h3><div class="table-wrap"><table><thead><tr><th>Time (UTC)</th><th>Txn</th><th>Probability</th><th>Decision</th></tr></thead><tbody id="monRecent"></tbody></table></div>
+      <h3>Recent errors</h3><div id="monErrors" class="muted small">None.</div></div>
+  </div>
+</section>
+</main>
+
+<footer class="wrap foot">
+  FraudShield · Fintech Society ML/AI Capstone 2026 · Data: ULB Machine Learning Group credit card fraud dataset (Sept 2013, European cardholders) · <a href="/api/docs">API docs</a> · <a href="/api/monitoring">/api/monitoring</a>
+</footer>
+<script src="/app.js"></script>
+</body>
+</html>

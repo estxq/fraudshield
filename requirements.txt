@@ -1,0 +1,4 @@
+# Serving dependencies only (deployed to Vercel). Training deps: requirements-ml.txt
+fastapi>=0.115
+pydantic>=2.7,<3
+numpy>=1.26,<3

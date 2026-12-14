@@ -1,0 +1,8 @@
+/.venv
+/data
+/ml
+/artifacts
+/tests
+/docs
+/presentation
+/*.md

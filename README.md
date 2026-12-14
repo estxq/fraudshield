@@ -1,0 +1,169 @@
+# FraudShield: real-time credit card fraud detection
+
+**Live app:** https://fraudshield-nine.vercel.app · **API docs (Swagger):** https://fraudshield-nine.vercel.app/api/docs · **Monitoring:** https://fraudshield-nine.vercel.app/api/monitoring
+
+FraudShield scores card transactions in real time. A LightGBM model trained on **284,807 real European card transactions** returns a fraud probability, a decision (`APPROVE` / `REVIEW` / `BLOCK`) and the features that drove the score. It runs as a REST API with a web dashboard on Vercel, with input validation, rate limiting, request tracing and live drift monitoring.
+
+> Fintech Society ML/AI Capstone 2026 · Problem area: fraud detection
+
+![FraudShield dashboard](docs/img/score.jpg)
+
+## Results at a glance
+
+Evaluated once on the held-out **test period** (last 20% of transactions in time order: 56,962 transactions, 75 frauds), with the decision threshold chosen on the validation period.
+
+| | Do nothing / legacy rule | **FraudShield (LightGBM)** |
+|---|---|---|
+| PR-AUC (main metric) | 0.001 | **0.790** (95% CI 0.69–0.86) |
+| Frauds caught | 0–1 of 75 | **54 of 75 (72% recall)** |
+| Alerts that are real fraud | 0% | **90% precision** (6 false alarms in 56,887 legit) |
+| Fraud € stopped | €0–120 | **€5,079 of €7,729 (66%)** |
+| Net saving after €5/alert review cost | €0 | **€4,779** in a 2-day test window |
+| Latency (live API, Singapore) | – | **~25 ms server time, ~57 ms round trip (p50)**; 1,000-txn batch < 1 s |
+
+Ten models were compared on identical splits. See [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md) for every result, the learning points and the obstacles.
+
+| Model | Test PR-AUC | Precision | Recall | Caught | False alarms | Net € saved |
+|---|---|---|---|---|---|---|
+| Baseline: predict all legit | 0.001 | 0% | 0% | 0/75 | 0 | €0 |
+| Baseline: rule (amount > 99th pct) | 0.001 | 0% | 1% | 1/75 | 276 | €120 |
+| Logistic Regression | 0.700 | 64% | 72% | 54/75 | 30 | €4,310 |
+| Logistic Regression (class-weighted) | 0.744 | 91% | 68% | 51/75 | 5 | €4,148 |
+| Isolation Forest (unsupervised) | 0.033 | 5% | 39% | 29/75 | 561 | €695 |
+| Neural Net (MLP 64-32) | 0.814 | 95% | 73% | 55/75 | 3 | €4,760 |
+| Random Forest | 0.791 | 36% | 80% | 60/75 | 109 | €4,486 |
+| XGBoost | 0.804 | 90% | 76% | 57/75 | 6 | €4,776 |
+| **LightGBM ★ (deployed)** | **0.790** | **90%** | **72%** | **54/75** | **6** | **€4,779** |
+| LightGBM (class-weighted) | 0.800 | 64% | 80% | 60/75 | 34 | €4,861 |
+
+## Features
+
+- **Score tab:** pick a real held-out transaction (legit or fraud), edit it, and get a decision with a gauge and the top risk signals (per-prediction feature attributions).
+- **Live stream tab:** replays 2,575 real test transactions through `/api/predict/batch` and tracks caught fraud, false alarms, precision, recall and € stopped as it goes. This is the live demo for the presentation.
+- **Batch tab:** upload a CSV of up to 1,000 transactions and download the scores.
+- **Model lab tab:** all 10 experiments, precision-recall curves and feature importance.
+- **Monitoring tab:** request counts, latency p50/p95/p99, decision mix, error log, and score-distribution drift (PSI) against the training reference.
+
+## Architecture
+
+```
+            ┌─────────────── offline (laptop) ───────────────┐        ┌──────────── online (Vercel, sin1) ────────────┐
+ 284,807    │ ml/train.py                                     │        │  public/  (CDN)   index.html · app.js · data/  │
+ real txns ─▶ chronological split → 10 models → pick on val  │ model  │                     │ fetch                     │
+ (OpenML)   │ → cost-optimal threshold → test once            ├──────▶ │  api/index.py (FastAPI, Python serverless)     │
+            │ → export trees to JSON + parity file            │ .json  │   ├ validation (pydantic) · rate limit · IDs   │
+            └─────────────────────────────────────────────────┘        │   ├ fraudshield/runtime.py (numpy tree engine) │
+                                                                        │   └ fraudshield/monitoring.py (latency, PSI)   │
+                                                                        └────────────────────────────────────────────────┘
+```
+
+**Key engineering decision:** LightGBM, scikit-learn and SciPy together exceed the size limit of a serverless function and add seconds to cold starts. The trained trees are exported to a compact JSON (300 KB) and evaluated by a ~100-line vectorised NumPy engine (`api/fraudshield/runtime.py`). `tests/test_api.py::test_parity_with_lightgbm` checks it reproduces LightGBM's probabilities to within 1e-6 on 300 test transactions. The deployed function only needs `fastapi` and `numpy`.
+
+## Repository layout
+
+```
+api/
+  index.py                 FastAPI app: routes, validation, error handling, rate limit
+  fraudshield/runtime.py   NumPy inference engine + explanations
+  fraudshield/monitoring.py  traffic/latency/error/drift monitor
+  model/model.json         exported trees (generated by ml/train.py)
+  model/meta.json          threshold, test metrics, feature stats, reference score histogram
+ml/train.py                full experiment + training pipeline
+public/                    web UI (plain HTML/CSS/JS, no build step) and demo data
+tests/                     API tests + model parity test
+artifacts/                 experiment_results.json
+docs/                      API reference, model report, troubleshooting, business plan, proposal
+presentation/              slide deck
+```
+
+## Setup
+
+Requirements: Python 3.11+ (tested on 3.13), macOS/Linux/WSL.
+
+```bash
+git clone https://github.com/estxq/fraudshield.git
+cd fraudshield
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-ml.txt
+```
+
+On macOS, LightGBM and XGBoost need OpenMP: `brew install libomp`.
+
+### 1. Get the data
+
+The dataset (ULB credit card fraud, 284,807 transactions, 150 MB) is not committed. Download it from OpenML (no account needed):
+
+```bash
+python -c "from sklearn.datasets import fetch_openml; fetch_openml(data_id=1597, as_frame=True, parser='auto').frame.to_csv('data/creditcard.csv', index=False)"
+```
+
+(Create the folder first with `mkdir -p data`. Alternatively, download `creditcard.csv` from Kaggle and drop the `Time` column.)
+
+### 2. Train and run all experiments (~1 minute)
+
+```bash
+python ml/train.py
+```
+
+This prints every model's validation and test metrics, then writes `api/model/*`, `artifacts/experiment_results.json`, `public/data/*` and `tests/parity.json`.
+
+### 3. Test
+
+```bash
+pytest -q
+```
+
+### 4. Run locally
+
+```bash
+uvicorn api.index:app --reload --port 8000
+```
+
+Open http://localhost:8000 for the dashboard and http://localhost:8000/api/docs for interactive API docs.
+
+### 5. Deploy
+
+```bash
+npm i -g vercel
+vercel deploy --prod
+```
+
+Vercel detects the FastAPI app in `api/index.py`, installs `requirements.txt` (serving deps only) and serves `public/` from its CDN. `.vercelignore` keeps the dataset and training code out of the bundle. `vercel.json` pins the function to Singapore (`sin1`).
+
+## API in 30 seconds
+
+```bash
+curl -X POST https://fraudshield-nine.vercel.app/api/predict \
+  -H "content-type: application/json" \
+  -d '{"txn_id":"demo-1","Amount":1.0,"V1":-2.3,"V2":1.95,"V3":-1.6,"V4":3.99,"V5":-0.52,"V6":-1.42,"V7":-2.53,"V8":1.39,"V9":-2.77,"V10":-2.77,"V11":3.2,"V12":-2.89,"V13":-0.59,"V14":-4.28,"V15":0.38,"V16":-1.14,"V17":-2.83,"V18":-0.01,"V19":0.41,"V20":0.12,"V21":0.51,"V22":-0.03,"V23":-0.46,"V24":0.32,"V25":0.04,"V26":0.17,"V27":0.26,"V28":-0.14}'
+```
+
+Full reference: [docs/API.md](docs/API.md) · Something broken? [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+
+## Documentation
+
+| Doc | What's inside |
+|---|---|
+| [docs/PROPOSAL.md](docs/PROPOSAL.md) | Problem statement, objectives, data, approach, success metrics |
+| [docs/MODEL_REPORT.md](docs/MODEL_REPORT.md) | Methodology, every experiment, learning points, obstacles, limitations |
+| [docs/API.md](docs/API.md) | Endpoints, schemas, errors, rate limits, examples in curl/Python/JS |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Setup, training, deployment and runtime problems with fixes |
+| [docs/BUSINESS_PLAN.md](docs/BUSINESS_PLAN.md) | Target customers, pricing, go-to-market, unit economics, roadmap |
+
+## Data and licence
+
+Dataset: *Credit Card Fraud Detection*, Machine Learning Group, Université Libre de Bruxelles (Dal Pozzolo et al., 2015), via OpenML ID 1597, licensed under the Open Database License. It holds transactions made by European cardholders over two days in September 2013. Features V1–V28 are PCA components released by the issuer to protect cardholder privacy. Code: MIT.
+
+## Team
+
+| Name | Role |
+|---|---|
+| _Add team members_ | |
+
+## Screenshots
+
+| Live stream demo | Model lab |
+|---|---|
+| ![stream](docs/img/stream.jpg) | ![lab](docs/img/lab.jpg) |
+| **Monitoring** | **PR curves and feature importance** |
+| ![monitoring](docs/img/monitoring.jpg) | ![charts](docs/img/lab_charts.jpg) |
